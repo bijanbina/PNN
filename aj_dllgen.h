@@ -5,13 +5,14 @@
 #include <QDir>
 #include <windows.h>
 
-void aj_dllGen();
+void aj_dllGen(int add_onnx=0);
 void aj_requireAVX();
 void aj_registerMsg();
 void aj_setWorkingDir();
 void aj_fillBatFile(QFile *bat_file);
 void aj_addCopyDllCmds(QFile *bat_file, QString project_path);
-void aj_addLuaDll(QFile *bat_file, QString project_path);
+void aj_addLuaDll (QFile *bat_file, QString project_path);
+void aj_addOnnxDll(QFile *bat_file, QString project_path);
 int  aj_qmlExist(QString path);
 QString aj_getQtCompiler();
 QString aj_getQtPath();

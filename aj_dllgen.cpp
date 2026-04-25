@@ -8,27 +8,27 @@
 #include <QCoreApplication>
 
 QFile    log_file;
+int      add_onnx_dll = 0;
 
-void aj_dllGen()
+void aj_dllGen(int add_onnx)
 {
+    add_onnx_dll = add_onnx;
     CoInitialize(NULL);
 
     QString curr_path = QDir::currentPath();
-    QString project_path = QCoreApplication::applicationDirPath();
-    QDir::setCurrent(project_path);
-    project_path.replace("/", "\\");
+    QString dllg_path = QCoreApplication::applicationDirPath();
+    QDir::setCurrent(dllg_path);
+    dllg_path.replace("/", "\\");
+    dllg_path += "\\dll_gen.bat";
 
-    QDir directory(project_path);
-    QStringList dll_files = directory.entryList(QStringList() << "*.dll", QDir::Files);
-    if( dll_files.size()>0 )
+    if( QFile::exists(dllg_path) )
     {
         // DLLs are already generated
         QDir::setCurrent(curr_path);
         return;
     }
 
-    project_path += "\\dll_gen.bat";
-    QFile *bat_file = new QFile(project_path);
+    QFile *bat_file = new QFile(dllg_path);
     if( !bat_file->open(QIODevice::WriteOnly |
                         QIODevice::Text) )
     {
@@ -91,6 +91,7 @@ void aj_addCopyDllCmds(QFile *bat_file,
         bat_file->write(bin_path.toStdString().c_str());
     }
     aj_addLuaDll(bat_file, project_path);
+    aj_addOnnxDll(bat_file, project_path);
     bat_file->write("\npause");
 }
 
@@ -111,6 +112,24 @@ void aj_addLuaDll(QFile *bat_file, QString project_path)
         bat_file->write(bin_path.toStdString().c_str());
     }
 
+}
+
+void aj_addOnnxDll(QFile *bat_file, QString project_path)
+{
+    QStringList proj_split = project_path.split(QDir::separator(),
+                                                QString::SkipEmptyParts);
+    proj_split.removeLast();
+    QString onnx_path = proj_split.join(QDir::separator());
+    onnx_path += "\\Tools\\Onnx\\lib\\onnxruntime.dll";
+    QFileInfo onnx_dll(onnx_path);
+    QString bin_path = QDir::currentPath().replace("/", "\\");
+    if( onnx_dll.exists() )
+    {
+        bat_file->write("\ncopy \"");
+        bat_file->write(onnx_path.toStdString().c_str());
+        bat_file->write("\" ");
+        bat_file->write(bin_path.toStdString().c_str());
+    }
 }
 
 QString aj_getQtCompiler()
