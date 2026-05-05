@@ -91,7 +91,11 @@ void aj_addCopyDllCmds(QFile *bat_file,
         bat_file->write(bin_path.toStdString().c_str());
     }
     aj_addLuaDll(bat_file, project_path);
-    aj_addOnnxDll(bat_file, project_path);
+
+    if( add_onnx_dll )
+    {
+        aj_addOnnxDll(bat_file, project_path);
+    }
     bat_file->write("\npause");
 }
 
