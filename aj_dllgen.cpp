@@ -16,12 +16,19 @@ void aj_dllGen(int add_onnx)
     CoInitialize(NULL);
 
     QString curr_path = QDir::currentPath();
-    QString dllg_path = QCoreApplication::applicationDirPath();
-    QDir::setCurrent(dllg_path);
-    dllg_path.replace("/", "\\");
-    dllg_path += "\\dll_gen.bat";
+    QString appd_path = QCoreApplication::applicationDirPath();
+    QDir::setCurrent(appd_path);
+    appd_path.replace("/", "\\");
+    QString dllg_path = appd_path + "\\dll_gen.bat";
 
     if( QFile::exists(dllg_path) )
+    {
+        // DLL generator is already exist
+        QDir::setCurrent(curr_path);
+        return;
+    }
+
+    if( aj_dllExist(appd_path) )
     {
         // DLLs are already generated
         QDir::setCurrent(curr_path);
@@ -38,6 +45,25 @@ void aj_dllGen(int add_onnx)
     aj_fillBatFile(bat_file);
     bat_file->close();
     QDir::setCurrent(curr_path);
+}
+
+// Check only this directory, including hidden and system DLL files.
+int aj_dllExist(QString path)
+{
+    QDir dir(path);
+    if( path.isEmpty() || !dir.exists() )
+    {
+        return 0;
+    }
+
+    const QStringList dlls = dir.entryList(QStringList() << "*.dll",
+                            QDir::Files | QDir::Hidden | QDir::System,
+                            QDir::NoSort);
+    if( dlls.length() )
+    {
+        return 1;
+    }
+    return 0;
 }
 
 void aj_fillBatFile(QFile *bat_file)
