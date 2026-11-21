@@ -668,7 +668,7 @@ void aj_registerMsg()
 {
     // Open log file
     log_file.setFileName("debug.log");
-    if( !log_file.open(QIODevice::Append | QIODevice::Text))
+    if( log_file.open(QIODevice::WriteOnly | QIODevice::Text)==0 )
     {
         qDebug() << "Unable to open log file.";
     }
