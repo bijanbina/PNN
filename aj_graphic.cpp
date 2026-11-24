@@ -1,36 +1,110 @@
 #include "aj_graphic.h"
 
-#include <QByteArray>
+#include <QCoreApplication>
 #include <QDebug>
+#include <QDir>
+#include <QEvent>
+#include <QProcess>
+#include <QQmlApplicationEngine>
+#include <QSGRendererInterface>
+#include <QTimer>
 #include <cstdlib>
+#include <qt_windows.h>
+#include <shellapi.h>
 
-HMODULE AJGraphic::sw_lib = NULL;
+namespace {
 
-int   (WINAPI *gl_choosePixelFormat)(HDC, const PIXELFORMATDESCRIPTOR *);
-BOOL  (WINAPI *gl_setPixelFormat)(HDC, int, const PIXELFORMATDESCRIPTOR *);
-HGLRC (WINAPI *gl_createContext)(HDC);
-BOOL  (WINAPI *gl_makeCurrent)(HDC, HGLRC);
-BOOL  (WINAPI *gl_deleteContext)(HGLRC);
-const GLubyte *(APIENTRY *gl_getString)(GLenum);
+const char retryOption[] = "--aj-graphics-retry";
+constexpr int firstFrameTimeoutMs = 10000;
 
-int AJGraphic::loadOpenGLApi()
+struct GraphicsStartup
 {
-    // Use the software DLL's WGL functions so the probe stays independent
-    // of Qt's cached renderer.
-    gl_choosePixelFormat = (decltype(gl_choosePixelFormat))
-        GetProcAddress(sw_lib, "wglChoosePixelFormat");
-    gl_setPixelFormat = (decltype(gl_setPixelFormat))
-        GetProcAddress(sw_lib, "wglSetPixelFormat");
-    gl_createContext = (decltype(gl_createContext))
-        GetProcAddress(sw_lib, "wglCreateContext");
-    gl_makeCurrent = (decltype(gl_makeCurrent))
-        GetProcAddress(sw_lib, "wglMakeCurrent");
-    gl_deleteContext = (decltype(gl_deleteContext))
-        GetProcAddress(sw_lib, "wglDeleteContext");
-    gl_getString = (decltype(gl_getString))
-        GetProcAddress(sw_lib, "glGetString");
-    return gl_choosePixelFormat && gl_setPixelFormat && gl_createContext &&
-           gl_makeCurrent && gl_deleteContext && gl_getString;
+    QStringList arguments;
+    QString directory;
+    QString previousFailure;
+    bool restoreBasicRenderLoop = false;
+    bool retried = false;
+    bool handledFailure = false;
+};
+
+GraphicsStartup startup;
+
+bool waitForPreviousProcess(DWORD pid)
+{
+    HANDLE process = OpenProcess(SYNCHRONIZE, FALSE, pid);
+    if( !process )
+        return GetLastError() == ERROR_INVALID_PARAMETER;
+
+    const DWORD result = WaitForSingleObject(process, 10000);
+    CloseHandle(process);
+    return result == WAIT_OBJECT_0;
+}
+
+} // namespace
+
+bool AJGraphic::init(int &argc, char **argv)
+{
+    startup.directory = QDir::currentPath();
+
+#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0) && QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
+    // The basic OpenGL loop can dereference a null context after reporting creation failure.
+    if( qgetenv("QSG_RENDER_LOOP") == "basic" && qEnvironmentVariableIntValue("QSG_RHI") == 0 )
+        startup.restoreBasicRenderLoop = qputenv("QSG_RENDER_LOOP", "windows");
+#endif
+
+    // Qt consumes its own command-line options during application construction.
+    int count = 0;
+    LPWSTR *arguments = CommandLineToArgvW(GetCommandLineW(), &count);
+    if( arguments )
+    {
+        for( int i = 1; i < count; ++i )
+            startup.arguments.append(QString::fromWCharArray(arguments[i]));
+        LocalFree(arguments);
+    }
+
+    const int retryIndex = startup.arguments.size() - 3;
+    if( argc < 4 || retryIndex < 0 || startup.arguments.at(retryIndex) != QLatin1String(retryOption) )
+        return true;
+
+    const QString retry = startup.arguments.at(retryIndex + 1);
+    const int separator = retry.indexOf(QLatin1Char(':'));
+    bool validPid = false;
+    const DWORD pid = retry.left(separator).toULong(&validPid);
+    const QString backend = retry.mid(separator + 1);
+    if( separator < 0 || !validPid || pid == 0 || (backend != QStringLiteral("software") &&
+                                                    backend != QStringLiteral("default")) )
+    {
+        qCritical("Invalid graphics retry arguments.");
+        return false;
+    }
+
+    startup.previousFailure = startup.arguments.takeLast();
+    startup.arguments.removeLast();
+    startup.arguments.removeLast();
+    argc -= 3;
+    argv[argc] = nullptr;
+
+    if( !waitForPreviousProcess(pid) )
+    {
+        qCritical("Could not wait for the previous graphics attempt to exit.");
+        return false;
+    }
+
+    startup.retried = true;
+    if( backend == QStringLiteral("software") )
+        QQuickWindow::setSceneGraphBackend(QSGRendererInterface::Software);
+    else
+    {
+        qunsetenv("QT_QUICK_BACKEND");
+        qunsetenv("QMLSCENE_DEVICE");
+        if( qgetenv("QT_OPENGL") == "software" )
+        {
+            qunsetenv("QT_OPENGL");
+            qunsetenv("QT_OPENGL_DLL");
+        }
+    }
+    return true;
+}
 }
 
 int AJGraphic::canCreateContext(HDC dc)

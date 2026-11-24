@@ -1,20 +1,38 @@
 #ifndef AJ_GRAPHIC_H
 #define AJ_GRAPHIC_H
 
-#include <qt_windows.h>
-#include <GL/gl.h>
+#include <QHash>
+#include <QQuickWindow>
+#include <QQmlApplicationEngine>
+#include <QTimer>
 
-class AJGraphic
+class AJGraphic : public QObject
 {
+    Q_OBJECT
+
 public:
-    static void init();
+    static bool init(int &argc, char **argv);
+    static void watch(QQmlApplicationEngine *engine);
+
+protected:
+    bool eventFilter(QObject *object, QEvent *event) override;
+
+private slots:
+    void windowCreated(QObject *object);
+    void windowDestroyed(QObject *object);
+    void opacityChanged();
+    void frameSwapped();
+    void firstFrameTimeout();
+    void sceneGraphFailed(QQuickWindow::SceneGraphError error, const QString &message);
+    void exitAfterFailure();
 
 private:
-    static int loadOpenGLApi();
-    static int canCreateContext(HDC dc);
-    static int swOpenGLAvailable();
+    explicit AJGraphic(QObject *parent);
+    void updateFrameTimer(QQuickWindow *window);
+    void failed(QQuickWindow *window, const QString &reason);
 
-    static HMODULE sw_lib;
+    QHash<QObject *, QTimer *> frameTimers;
+    int exitCode;
 };
 
 #endif // AJ_GRAPHIC_H
