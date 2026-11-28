@@ -11,7 +11,7 @@ class AJGraphic : public QObject
     Q_OBJECT
 
 public:
-    static bool init();
+    static void init();
     static void watch(QQmlApplicationEngine *engine);
 
 private slots:

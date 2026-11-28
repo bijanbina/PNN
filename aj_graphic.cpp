@@ -26,7 +26,7 @@ void waitForPreviousProcess(DWORD pid)
     CloseHandle(process);
 }
 
-bool AJGraphic::init()
+void AJGraphic::init()
 {
     working_dir   = QDir::currentPath();
     registry_path = QString(AJ_GRAPHICS_REG)
@@ -35,29 +35,29 @@ bool AJGraphic::init()
     QSettings settings(registry_path, QSettings::NativeFormat);
     DWORD pid = settings.value("Pending").toUInt();
     if( pid==0 )
-        return true;
+    {
+        return;
+    }
 
     settings.remove("Pending");
     settings.sync();
-    if( settings.status() != QSettings::NoError )
-    {
-        qCritical("Could not clear the pending graphics retry from the registry.");
-        return false;
-    }
-
     waitForPreviousProcess(pid);
 
     software_retry = true;
-    QQuickWindow::setSceneGraphBackend(QSGRendererInterface::Software);
-    return true;
+    QQuickWindow::setSceneGraphBackend(
+                QSGRendererInterface::Software);
 }
 
 void AJGraphic::watch(QQmlApplicationEngine *engine)
 {
     if( software_retry )
-        qWarning("Retrying graphics initialization with the software renderer.");
+    {
+        qWarning() << "Retrying graphics initialization"
+                   << "with the software renderer.";
+    }
 
-    qRegisterMetaType<QQuickWindow::SceneGraphError>("QQuickWindow::SceneGraphError");
+    qRegisterMetaType<QQuickWindow::SceneGraphError>(
+                "QQuickWindow::SceneGraphError");
     auto *graphics = new AJGraphic;
     graphics->setParent(engine);
     connect(engine  , SIGNAL(objectCreated(QObject*,QUrl)),
@@ -67,8 +67,10 @@ void AJGraphic::watch(QQmlApplicationEngine *engine)
 void AJGraphic::windowCreated(QObject *object)
 {
     auto *window = qobject_cast<QQuickWindow *>(object);
-    if( !window )
+    if( window==NULL )
+    {
         return;
+    }
 
     connect(window, SIGNAL(sceneGraphError(QQuickWindow::SceneGraphError,QString)),
             this  , SLOT(sceneGraphFailed(QQuickWindow::SceneGraphError,QString)),
@@ -78,13 +80,16 @@ void AJGraphic::windowCreated(QObject *object)
 void AJGraphic::sceneGraphFailed(QQuickWindow::SceneGraphError,
                                  const QString &message)
 {
-    auto *window = qobject_cast<QQuickWindow *>(sender());
-    if( !window || failure_handled || QCoreApplication::closingDown() )
+    QQuickWindow *window = qobject_cast<QQuickWindow *>(sender());
+    if( window==NULL || failure_handled ||
+        QCoreApplication::closingDown() )
+    {
         return;
+    }
     failure_handled = true;
 
-    qWarning().noquote() << QString("Graphics initialization failed for %1: %2")
-                            .arg(window->title(), message);
+    qWarning() << "Graphics initialization failed for"
+               << window->title() << message;
     if( software_retry )
     {
         qCritical("Graphics initialization failed after the software retry.");
